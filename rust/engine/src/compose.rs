@@ -150,8 +150,15 @@ pub struct Plan {
     pub at: (u32, u32),
     pub ext_box: Option<(i64, i64, i64, i64)>,
     pub outline: i64,
+    pub backing: i64,
     pub margin: i64,
     pub scale: f64,
+}
+
+impl Plan {
+    pub fn pad(&self) -> i64 {
+        chat::layer_pad(self.outline, self.backing)
+    }
 }
 
 fn join_edge(join: &Option<Join>) -> Option<&str> {
@@ -208,6 +215,7 @@ pub fn plan(bg: (u32, u32), edit: &Edit, width: Option<u32>) -> Plan {
         at: (if edge == Some("left") { ext } else { 0 }, if edge == Some("top") { ext } else { 0 }),
         ext_box,
         outline: if edit.outline != 0 { py::round(edit.outline as f64 * k).max(1) } else { 0 },
+        backing: edit.backing,
         margin: py::round(edit.margin as f64 * k),
         scale: edit.text_scale * side / (h_bg.min(w_bg) as f64),
     }
@@ -591,13 +599,13 @@ pub fn paint_chat(img: &mut RgbImage, rows: &[Row], edit: &Edit, p: &Plan, wins:
         let layer = if part.is_empty() {
             None
         } else {
-            chat::chat_layer(part, p.outline as usize, p.scale, Some((y1 - y0 - 2 * p.margin) as f64))
+            chat::chat_layer(part, p.outline as usize, p.backing, p.scale, Some((y1 - y0 - 2 * p.margin) as f64))
         };
         let dims = layer.as_ref().map(|l| (l.image.width() as i64, l.image.height() as i64));
         let slot = slots.get(k).copied().unwrap_or(0);
         let span = win.map(|_| (-y0, img.height() as i64 - y0));
         let spot = chat_spots((img.width() as i64, y1 - y0), &[dims], std::slice::from_ref(&pos),
-                              p.outline + 2, p.margin, &mut taken[slot], span)[0];
+                              p.pad(), p.margin, &mut taken[slot], span)[0];
         if let (Some(layer), Some((x, y))) = (layer, spot) {
             chat::blend(img, &layer.image, x, y + y0);
             painted += layer.painted;
@@ -805,7 +813,7 @@ pub fn render(bg: &RgbImage, rows: &[Row], edit: &Edit, src: Option<&Path>, roug
         where_.chats = chats;
         where_.spans = spans;
         where_.names = scene.names.clone();
-        where_.pads = frames.iter().map(|(_, q, ..)| q.outline + 2).collect();
+        where_.pads = frames.iter().map(|(_, q, ..)| q.pad()).collect();
         where_.margins = frames.iter().map(|(_, q, ..)| q.margin).collect();
         *layout = where_;
     }

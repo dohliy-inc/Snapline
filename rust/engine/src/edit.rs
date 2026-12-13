@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 use crate::chat::Row;
 use crate::config::Config;
 
-pub const LAYOUT_KEYS: [&str; 21] = ["format", "zoom", "center", "pos", "places", "size", "file", "quality", "text_scale",
-    "outline", "margin", "overlays", "join", "scene", "style", "style_text", "preset", "look", "lut", "mirror", "tilt"];
+pub const LAYOUT_KEYS: [&str; 22] = ["format", "zoom", "center", "pos", "places", "size", "file", "quality", "text_scale",
+    "outline", "backing", "margin", "overlays", "join", "scene", "style", "style_text", "preset", "look", "lut", "mirror", "tilt"];
 
 fn int<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
     let v = f64::deserialize(d)?;
@@ -214,6 +214,8 @@ pub struct Edit {
     pub text_scale: f64,
     #[serde(deserialize_with = "int")]
     pub outline: i64,
+    #[serde(default, deserialize_with = "int")]
+    pub backing: i64,
     #[serde(deserialize_with = "int")]
     pub margin: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -270,6 +272,7 @@ impl Edit {
             quality: cfg.quality,
             text_scale: cfg.text_scale,
             outline: cfg.outline,
+            backing: 0,
             margin: cfg.margin,
             home: None,
             log: None,
@@ -299,6 +302,7 @@ impl Edit {
         self.look = (!cfg.look.is_empty()).then(|| cfg.look.clone());
         self.lut = (!cfg.lut.is_empty()).then(|| cfg.lut.clone());
         self.style = (cfg.style != "none").then(|| cfg.style.clone());
+        self.backing = cfg.backing;
         self
     }
 

@@ -81,6 +81,7 @@ pub const CROPS: &[(&str, &str)] = &[("free", "Свободно"), ("1:1", "Кв
 pub const SIDES: &[(&str, &str)] = &[("none", "Нет"), ("left", "Слева"), ("right", "Справа"), ("top", "Сверху"), ("bottom", "Снизу")];
 pub const SCALES: &[(&str, &str)] = &[("1", "×1"), ("1.25", "×1.25"), ("1.5", "×1.5"), ("1.75", "×1.75"), ("2", "×2")];
 pub const OUTLINES: &[(&str, &str)] = &[("0", "Нет"), ("1", "1 px"), ("2", "2 px"), ("3", "3 px")];
+pub const BACKINGS: &[(&str, &str)] = &[("0", "Нет"), ("70", "Полупрозрачный"), ("100", "Чёрный")];
 pub const POSITIONS: &[(&str, &str)] = &[("top-left", "Сверху слева"), ("top-right", "Сверху справа"),
                                           ("bottom-left", "Снизу слева"), ("bottom-right", "Снизу справа")];
 pub const MODES: &[(&str, &str)] = &[("yes", "Одна кнопка"), ("no", "Две кнопки")];

@@ -49,10 +49,17 @@ impl Feed {
             let s: f64 = v.parse().unwrap_or(1.5);
             self.change_text(|e| e.text_scale = s);
         }
-        widgets::field(ui, &format!("Обводка{whole}"), 14.0);
-        if let Some(v) = widgets::choice(ui, Id::unique("text-outline"), theme::OUTLINES, &edit.outline.to_string(), w) {
-            let o: i64 = v.parse().unwrap_or(2);
-            self.change_text(|e| e.outline = o);
+        widgets::field(ui, &format!("Фон под строками{whole}"), 14.0);
+        if let Some(v) = widgets::choice(ui, Id::unique("text-backing"), theme::BACKINGS, &edit.backing.to_string(), w) {
+            let b: i64 = v.parse().unwrap_or(0);
+            self.change_text(|e| e.backing = b);
+        }
+        if edit.backing == 0 {
+            widgets::field(ui, &format!("Обводка{whole}"), 14.0);
+            if let Some(v) = widgets::choice(ui, Id::unique("text-outline"), theme::OUTLINES, &edit.outline.to_string(), w) {
+                let o: i64 = v.parse().unwrap_or(2);
+                self.change_text(|e| e.outline = o);
+            }
         }
         widgets::field(ui, &format!("Отступ от края{whole}"), 14.0);
         let margin = widgets::slider(ui, Id::unique("text-margin"), 0.0, 96.0, edit.margin as f64, 2.0, &|v| format!("{v:.0} px"), w);

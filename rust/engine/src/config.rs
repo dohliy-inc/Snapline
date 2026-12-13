@@ -6,7 +6,7 @@ use regex::Regex;
 
 use crate::chat::Kind;
 
-pub const VERSION: &str = "2.0.4";
+pub const VERSION: &str = "2.1";
 pub const NEWS_VERSION: &str = "2.0";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +34,7 @@ pub fn log(msg: &str, level: &str) {
 }
 pub const RELEASES: &str = "https://github.com/dohliy-inc/Snapline/releases/latest";
 
-pub const DEFAULTS: [(&str, &str); 29] = [
+pub const DEFAULTS: [(&str, &str); 30] = [
     ("hotkey", "F11"),
     ("auto", "yes"),
     ("hud_key", "F7"),
@@ -49,6 +49,7 @@ pub const DEFAULTS: [(&str, &str); 29] = [
     ("margin", "24"),
     ("text_scale", "1.5"),
     ("outline", "2"),
+    ("backing", "0"),
     ("keep", "речь, действие"),
     ("sound", "yes"),
     ("hide_names", "no"),
@@ -187,6 +188,7 @@ pub struct Config {
     pub margin: i64,
     pub text_scale: f64,
     pub outline: i64,
+    pub backing: i64,
     pub keep: Vec<Kind>,
     pub sound: bool,
     pub hide_names: bool,
@@ -385,6 +387,7 @@ pub fn parse_config(raw: &Raw) -> Result<Config, String> {
         margin: int_of(raw, "margin", 0, 400)?,
         text_scale: float_of(raw, "text_scale", 0.5, 3.0)?,
         outline: int_of(raw, "outline", 0, 10)?,
+        backing: int_of(raw, "backing", 0, 100)?,
         keep: wanted.iter().filter_map(|k| Kind::from_label(k)).collect(),
         sound: bool_of(raw, "sound")?,
         hide_names: bool_of(raw, "hide_names")?,

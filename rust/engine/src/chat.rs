@@ -19,6 +19,7 @@ pub const SAME_ROW: f32 = 0.08;
 pub const TAG_TOP: f64 = 0.52;
 pub const TAG_DROP: f64 = 0.12;
 pub const TAG_COLOR: f32 = 30.0;
+pub const BACKING_SIDE: f64 = 0.15;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -641,7 +642,9 @@ fn flow(rows: &[Row], group: &[usize], limit: usize) -> Vec<Line> {
     }).collect()
 }
 
-fn strip(lines: &[Line], pitch: f64, scale: f64, max_h: f64) -> (Option<(Vec<f32>, usize, usize)>, usize) {
+type Cut = (Vec<f32>, usize, usize, Vec<[f64; 4]>);
+
+fn strip(lines: &[Line], pitch: f64, scale: f64, max_h: f64) -> (Option<Cut>, usize) {
     let head = lines.iter().map(|l| l.base).max().unwrap();
     let mut slots: Vec<(usize, &Line)> = Vec::new();
     let mut painted = 0;
@@ -677,14 +680,40 @@ fn strip(lines: &[Line], pitch: f64, scale: f64, max_h: f64) -> (Option<(Vec<f32
     for y in 0..ch {
         cut[y * cw * 3..(y + 1) * cw * 3].copy_from_slice(&out[((y0 + y) * w + x0) * 3..((y0 + y) * w + x1 + 1) * 3]);
     }
+    let cells = cells(&slots, pitch, x0, y0);
     if scale != 1.0 {
         let small = RgbImage::from_raw(cw as u32, ch as u32, cut.iter().map(|&v| py::u8c(v)).collect()).unwrap();
         let nw = py::round(cw as f64 * scale).max(1) as u32;
         let nh = py::round(ch as f64 * scale).max(1) as u32;
         let big = img::resize(&small, nw, nh, Filter::Lanczos);
-        return (Some((big.as_raw().iter().map(|&v| v as f32).collect(), nw as usize, nh as usize)), painted);
+        return (Some((big.as_raw().iter().map(|&v| v as f32).collect(), nw as usize, nh as usize, cells)), painted);
     }
-    (Some((cut, cw, ch)), painted)
+    (Some((cut, cw, ch, cells)), painted)
+}
+
+fn cells(slots: &[(usize, &Line)], pitch: f64, x0: usize, y0: usize) -> Vec<[f64; 4]> {
+    let asc = slots.iter().map(|(_, l)| l.base).max().unwrap_or(0) as f64;
+    let desc = slots.iter().map(|(_, l)| l.h - l.base).max().unwrap_or(0) as f64;
+    let cell = pitch.max(asc + desc);
+    let lift = asc + (cell - asc - desc) / 2.0;
+    let tops: Vec<f64> = slots.iter().map(|(t, l)| (t + l.base) as f64 - lift - y0 as f64).collect();
+    let spans: Vec<Option<(usize, usize)>> = slots
+        .iter()
+        .map(|(_, l)| {
+            let inked = |x: usize| (0..l.h).any(|y| l.rgb[(y * l.w + x) * 3..(y * l.w + x) * 3 + 3].iter().any(|&v| v > INK));
+            let a = (0..l.w).find(|&x| inked(x))?;
+            Some((a, (a..l.w).rev().find(|&x| inked(x)).unwrap() + 1))
+        })
+        .collect();
+    let left = spans.iter().flatten().map(|s| s.0).min().unwrap_or(x0) as f64 - x0 as f64;
+    spans
+        .iter()
+        .enumerate()
+        .filter_map(|(k, s)| {
+            let bottom = tops.get(k + 1).copied().unwrap_or(tops[k] + cell);
+            s.map(|(_, right)| [left, tops[k], right as f64 - x0 as f64, bottom])
+        })
+        .collect()
 }
 
 pub fn grow(a: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
@@ -720,28 +749,55 @@ pub struct Layer {
     pub pad: usize,
 }
 
-pub fn chat_layer(rows: &[Row], outline: usize, scale: f64, max_h: Option<f64>) -> Option<Layer> {
+pub fn layer_pad(outline: i64, backing: i64) -> i64 {
+    if backing > 0 { 0 } else { outline + 2 }
+}
+
+pub fn chat_layer(rows: &[Row], outline: usize, backing: i64, scale: f64, max_h: Option<f64>) -> Option<Layer> {
     let limit = rows.iter().map(|r| r.glyphs[r.glyphs.len() - 1].1 + 1).max().unwrap_or(0);
     let lines: Vec<Line> = messages(rows).iter().flat_map(|g| flow(rows, g, limit)).collect();
     if lines.is_empty() {
         return None;
     }
-    let pad = outline + 2;
+    let pitch = rows[0].pitch;
+    let pad = layer_pad(outline as i64, backing) as usize;
+    let reserve = if backing > 0 { pitch * scale } else { 2.0 * pad as f64 };
     let room = match max_h {
-        Some(m) if m != 0.0 => m - 2.0 * pad as f64,
+        Some(m) if m != 0.0 => m - reserve,
         _ => f64::INFINITY,
     };
-    let (cut, painted) = strip(&lines, rows[0].pitch, scale, room);
-    let (rgb, cw, ch) = cut?;
-    let (w, h) = (cw + 2 * pad, ch + 2 * pad);
+    let (cut, painted) = strip(&lines, pitch, scale, room);
+    let (rgb, cw, ch, cells) = cut?;
+    let side = pitch * BACKING_SIDE * scale;
+    let boxes: Vec<[i64; 4]> = if backing > 0 {
+        cells.iter().map(|c| [py::round(c[0] * scale - side), py::round(c[1] * scale), py::round(c[2] * scale + side), py::round(c[3] * scale)]).collect()
+    } else {
+        vec![]
+    };
+    let p = pad as i64;
+    let (x0, y0, x1, y1) = boxes.iter().fold((-p, -p, cw as i64 + p, ch as i64 + p), |(a, b, c, d), r| (a.min(r[0]), b.min(r[1]), c.max(r[2]), d.max(r[3])));
+    let (w, h, ox, oy) = ((x1 - x0) as usize, (y1 - y0) as usize, (-x0) as usize, (-y0) as usize);
     let mut padded = vec![0f32; w * h * 3];
     for y in 0..ch {
-        padded[((y + pad) * w + pad) * 3..((y + pad) * w + pad + cw) * 3].copy_from_slice(&rgb[y * cw * 3..(y + 1) * cw * 3]);
+        padded[((y + oy) * w + ox) * 3..((y + oy) * w + ox + cw) * 3].copy_from_slice(&rgb[y * cw * 3..(y + 1) * cw * 3]);
     }
     let lum: Vec<f32> = padded.chunks_exact(3).map(|p| p[0].max(p[1]).max(p[2])).collect();
     let peak = grow(&lum, w, h, 2);
     let a: Vec<f32> = lum.iter().zip(&peak).map(|(&l, &p)| if p > INK { l / p.max(1.0) } else { 0.0 }).collect();
-    let ring = if outline > 0 { grow(&a, w, h, outline) } else { vec![0f32; w * h] };
+    let ring = if backing > 0 {
+        let shade = backing.min(100) as f32 / 100.0;
+        let mut m = vec![0f32; w * h];
+        for r in &boxes {
+            for y in (r[1] - y0) as usize..(r[3] - y0) as usize {
+                m[y * w + (r[0] - x0) as usize..y * w + (r[2] - x0) as usize].fill(shade);
+            }
+        }
+        m
+    } else if outline > 0 {
+        grow(&a, w, h, outline)
+    } else {
+        vec![0f32; w * h]
+    };
     let mut layer = RgbaImage::new(w as u32, h as u32);
     for (i, px) in layer.pixels_mut().enumerate() {
         let ai = a[i];

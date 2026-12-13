@@ -177,7 +177,7 @@ impl Painter {
         let (it, ib) = (laps.0 / 2, laps.1 / 2);
         let inner = out_h.saturating_sub(it + ib);
         let groups = compose::parts(&shot.rows, edit);
-        let lkey = key_of((rows_key(&shot.rows), compose::cuts(shot.rows.len(), edit), p.outline, (p.scale * 10000.0) as i64, inner, p.margin));
+        let lkey = key_of((rows_key(&shot.rows), compose::cuts(shot.rows.len(), edit), p.outline, p.backing, (p.scale * 10000.0) as i64, inner, p.margin));
         if self.layers.as_ref().map(|l| l.0) != Some(lkey) {
             let mut painted = 0;
             let layers = groups
@@ -187,7 +187,7 @@ impl Painter {
                     if part.is_empty() {
                         return None;
                     }
-                    chat::chat_layer(part, p.outline as usize, p.scale, Some((inner as i64 - 2 * p.margin) as f64)).map(|l| {
+                    chat::chat_layer(part, p.outline as usize, p.backing, p.scale, Some((inner as i64 - 2 * p.margin) as f64)).map(|l| {
                         painted += l.painted;
                         l.image
                     })
@@ -197,7 +197,7 @@ impl Painter {
             self.small.clear();
         }
         let (_, layers, painted) = self.layers.as_ref().unwrap();
-        let pad = p.outline + 2;
+        let pad = p.pad();
         let dims: Vec<Option<(i64, i64)>> = layers.iter().map(|l| l.as_ref().map(|i| (i.width() as i64, i.height() as i64))).collect();
         let spots_pos: Vec<Pos> = groups.iter().map(|(_, pos)| pos.clone()).collect();
         let mut boxes = Vec::new();

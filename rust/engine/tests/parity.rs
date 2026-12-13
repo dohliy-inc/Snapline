@@ -108,7 +108,7 @@ fn layers_match_python() {
             let name = format!("{tag}_{scale:?}_{outline}");
             let want = image::open(r.join("layers").join(format!("{name}.png"))).unwrap().to_rgba8();
             let meta = read(&r.join("layers").join(format!("{name}.json")));
-            let layer = chat::chat_layer(&rows, outline, scale, None).unwrap();
+            let layer = chat::chat_layer(&rows, outline, 0, scale, None).unwrap();
             assert_eq!(layer.painted as u64, meta[0].as_u64().unwrap(), "{name}: painted");
             assert_eq!(layer.pad as u64, meta[1].as_u64().unwrap(), "{name}: pad");
             let (mean, worst, loud) = diff(&layer.image, &want);

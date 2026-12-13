@@ -468,11 +468,18 @@ impl Settings {
                 actions.push(Action::Set("text_scale", v));
             }
         });
-        Self::row(ui, "Обводка", Some("Тёмный контур вокруг букв, чтобы чат читался на светлом фоне"), SUB, |ui| {
-            if let Some(v) = widgets::choice(ui, Id::unique("set-outline"), theme::OUTLINES, raw.get("outline"), w) {
-                actions.push(Action::Set("outline", v));
+        Self::row(ui, "Фон под строками", Some("Тёмная плашка под каждой строкой, как чат на чёрном экране"), SUB, |ui| {
+            if let Some(v) = widgets::choice(ui, Id::unique("set-backing"), theme::BACKINGS, raw.get("backing"), w) {
+                actions.push(Action::Set("backing", v));
             }
         });
+        if cfg.backing == 0 {
+            Self::row(ui, "Обводка", Some("Тёмный контур вокруг букв, чтобы чат читался на светлом фоне"), SUB, |ui| {
+                if let Some(v) = widgets::choice(ui, Id::unique("set-outline"), theme::OUTLINES, raw.get("outline"), w) {
+                    actions.push(Action::Set("outline", v));
+                }
+            });
+        }
         Self::row(ui, "Угол чата", Some("Куда встанет чат в новой СС. Потом его можно перетащить мышью"), SUB, |ui| {
             if let Some(v) = widgets::choice(ui, Id::unique("set-pos"), theme::POSITIONS, &cfg.chat_pos, 280.0) {
                 actions.push(Action::Set("chat_pos", v));
@@ -727,7 +734,8 @@ fn frame_summary(cfg: &Config) -> String {
 }
 
 fn chat_summary(cfg: &Config) -> String {
-    format!("текст ×{} · обводка {} · {}", cfg.text_scale, cfg.outline, theme::label_of(theme::POSITIONS, &cfg.chat_pos).to_lowercase())
+    let edge = if cfg.backing > 0 { format!("фон {}", theme::label_of(theme::BACKINGS, &cfg.backing.to_string()).to_lowercase()) } else { format!("обводка {}", cfg.outline) };
+    format!("текст ×{} · {edge} · {}", cfg.text_scale, theme::label_of(theme::POSITIONS, &cfg.chat_pos).to_lowercase())
 }
 
 fn style_summary(cfg: &Config) -> String {
