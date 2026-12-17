@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 use crate::chat::Row;
 use crate::config::Config;
 
-pub const LAYOUT_KEYS: [&str; 22] = ["format", "zoom", "center", "pos", "places", "size", "file", "quality", "text_scale",
-    "outline", "backing", "margin", "overlays", "join", "scene", "style", "style_text", "preset", "look", "lut", "mirror", "tilt"];
+pub const LAYOUT_KEYS: [&str; 23] = ["format", "zoom", "center", "pos", "places", "size", "file", "quality", "text_scale",
+    "outline", "backing", "margin", "trim", "overlays", "join", "scene", "style", "style_text", "preset", "look", "lut", "mirror", "tilt"];
 
 fn int<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
     let v = f64::deserialize(d)?;
@@ -237,6 +237,8 @@ pub struct Edit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tilt: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim: Option<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blurs: Option<Vec<Blur>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -283,6 +285,7 @@ impl Edit {
             lut: None,
             mirror: false,
             tilt: None,
+            trim: None,
             blurs: None,
             extra: Map::new(),
         }

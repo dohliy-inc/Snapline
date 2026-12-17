@@ -36,6 +36,7 @@ pub struct Rail {
 pub enum Drag {
     Chat { part: usize, x: f32, y: f32, at: Pos2 },
     Pan { x: f32, y: f32, center: [f64; 2] },
+    Frame { edge: (i8, i8), x: f32, y: f32, start: [f64; 4], now: [f64; 4], bounds: [f64; 4], s: f64, f: f64 },
     Ov { part: usize, x: f32, y: f32, at: (f64, f64), crop: [f64; 4], shift: bool },
     Crop { handle: String, part: usize, x: f32, y: f32, crop: [f64; 4], b: crate::painter::OvGeo, size: (u32, u32) },
     BNew { k: usize, at: (f64, f64), before: Option<Vec<Blur>> },
@@ -863,6 +864,7 @@ impl Feed {
             let icon = match drag {
                 Drag::Chat { .. } | Drag::Pan { .. } | Drag::Ov { .. } | Drag::BMove { .. } | Drag::SceneChat { .. } => Some(CursorIcon::Move),
                 Drag::View { moved: true, .. } => Some(CursorIcon::Move),
+                Drag::Frame { edge, .. } => Some(crate::tools::crop::edge_cursor(*edge)),
                 _ => None,
             };
             if let Some(i) = icon {
@@ -895,6 +897,9 @@ impl Feed {
         }
         let Some(geo) = self.geo.clone() else { return };
         let Some(target) = self.target().cloned() else { return };
+        if self.frame_press(pos, &geo) {
+            return;
+        }
         if self.tool == Some("images") {
             if let Some(handle) = self.handle_at(pos, &geo) {
                 let k = self.active_ov;
@@ -985,6 +990,7 @@ impl Feed {
                     }
                 }
             }
+            Drag::Frame { .. } => self.frame_motion(pos),
             Drag::Pan { x, y, center } => {
                 let Some(geo) = geo else { return };
                 let Some(shot) = self.target() else { return };
@@ -1046,6 +1052,7 @@ impl Feed {
                     self.schedule_save(&n);
                 }
             }
+            Drag::Frame { .. } => self.frame_release(&drag),
             Drag::Ov { .. } | Drag::Crop { .. } => {
                 if let Some(n) = self.target_name() {
                     self.schedule_save(&n);
@@ -1112,7 +1119,10 @@ impl Feed {
         let Some(geo) = self.geo.clone() else { return };
         let over_chat = geo.chats.iter().flatten().any(|c| Rect::from_min_size(Pos2::new(c.x, c.y), vec2(c.w, c.h)).contains(pos));
         let images = self.tool == Some("images");
-        if over_chat {
+        if let Some(e) = crate::tools::crop::frame_edge(pos, &geo).filter(|_| self.frame_croppable()) {
+            ctx.set_cursor_icon(crate::tools::crop::edge_cursor(e));
+            self.hint_text = Some("Тяни край — обрезать кадр".into());
+        } else if over_chat {
             ctx.set_cursor_icon(CursorIcon::Move);
             self.hint_text = Some("Тяни чат мышью — у края он сам встанет на отступ".into());
         } else if images && self.handle_at(pos, &geo).is_some() {
@@ -1560,6 +1570,7 @@ impl Feed {
                 if let Some(j) = geo.join {
                     crate::tools::dashed_rect(p, j.shrink(0.5), WHITE, 4.0, 3.0);
                 }
+                self.draw_frame_drag(ui, geo);
             }
             Some("file") | Some("style") => self.draw_preview(ui, geo.img),
             Some("blur") => self.draw_blurs(ui),

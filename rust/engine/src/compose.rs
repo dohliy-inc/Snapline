@@ -14,6 +14,7 @@ use crate::py;
 use crate::styles::{self, Box4, Lut};
 
 pub const REFERENCE_SIDE: f64 = 1440.0;
+pub const NO_TRIM: [f64; 4] = [0.0, 0.0, 1.0, 1.0];
 pub const LUT_DIR: &str = "luts";
 pub const JOIN_SIDES: [&str; 4] = ["left", "right", "top", "bottom"];
 pub const MAX_OVERLAYS: usize = 4;
@@ -174,11 +175,13 @@ pub fn join_sizes(join: &Join, along: u32) -> (u32, u32) {
 pub fn plan(bg: (u32, u32), edit: &Edit, width: Option<u32>) -> Plan {
     let (w_bg, h_bg) = bg;
     let ratio = config::ratio_of(&edit.format).unwrap_or(Some(1.0));
-    let rect = chat::frame_rect(w_bg as i64, h_bg as i64, ratio, edit.zoom, edit.center);
-    let (cw, ch) = ((rect.2 - rect.0) as f64, (rect.3 - rect.1) as f64);
+    let full = chat::frame_rect(w_bg as i64, h_bg as i64, ratio, edit.zoom, edit.center);
+    let (cw, ch) = ((full.2 - full.0) as f64, (full.3 - full.1) as f64);
+    let t = edit.trim.unwrap_or(NO_TRIM);
+    let rect = (full.0 + py::round(t[0] * cw), full.1 + py::round(t[1] * ch), full.0 + py::round(t[2] * cw), full.1 + py::round(t[3] * ch));
     let edge = join_edge(&edit.join);
     let wide = matches!(edge, Some("left") | Some("right"));
-    let base: (u32, u32) = if let Some(width) = width {
+    let whole: (u32, u32) = if let Some(width) = width {
         let size = edit.join.as_ref().map(|j| j.size).unwrap_or(0.0);
         let bw = py::round(if wide { width as f64 / (1.0 + size) } else { width as f64 }).max(1);
         (bw as u32, py::round(bw as f64 * ch / cw).max(1) as u32)
@@ -193,8 +196,9 @@ pub fn plan(bg: (u32, u32), edit: &Edit, width: Option<u32>) -> Plan {
             }
         }
     };
-    let side = base.0.min(base.1) as f64;
+    let side = whole.0.min(whole.1) as f64;
     let k = side / REFERENCE_SIDE;
+    let base = (py::round(whole.0 as f64 * (t[2] - t[0])).max(1) as u32, py::round(whole.1 as f64 * (t[3] - t[1])).max(1) as u32);
     let (ext, _) = match (edge, &edit.join) {
         (Some(_), Some(j)) => join_sizes(j, if wide { base.0 } else { base.1 }),
         _ => (0, 0),
@@ -336,6 +340,27 @@ pub fn spun_edges(ov: &Overlay, b: (i64, i64, i64, i64), out: (u32, u32)) -> [bo
 pub fn mirror_blurs(blurs: &[Blur], p: &Plan) -> Vec<Blur> {
     let (at, bw, w) = (p.at.0 as f64, p.base.0 as f64, p.size.0 as f64);
     blurs.iter().map(|b| Blur { x: py::round_to((2.0 * at + bw) / w - b.x - b.w, 5), ..b.clone() }).collect()
+}
+
+pub fn moved_blurs(blurs: &[Blur], from: &Plan, to: &Plan) -> Vec<Blur> {
+    let axis = |p: &Plan, k: usize| {
+        let pick = |t: (u32, u32)| (if k == 0 { t.0 } else { t.1 }) as f64;
+        let (r0, r1) = if k == 0 { (p.rect.0, p.rect.2) } else { (p.rect.1, p.rect.3) };
+        (pick(p.size), pick(p.at), pick(p.base), r0 as f64, r1 as f64)
+    };
+    let map = |v: f64, k: usize| {
+        let (s, a, b, r0, r1) = axis(from, k);
+        let (s2, a2, b2, q0, q1) = axis(to, k);
+        let bg = r0 + (v * s - a) / b * (r1 - r0);
+        ((bg - q0) / (q1 - q0) * b2 + a2) / s2
+    };
+    blurs
+        .iter()
+        .map(|b| {
+            let (x0, x1, y0, y1) = (map(b.x, 0), map(b.x + b.w, 0), map(b.y, 1), map(b.y + b.h, 1));
+            Blur { x: py::round_to(x0, 5), y: py::round_to(y0, 5), w: py::round_to(x1 - x0, 5), h: py::round_to(y1 - y0, 5), ..b.clone() }
+        })
+        .collect()
 }
 
 pub fn cover_box(src: (u32, u32), size: (u32, u32), cx: f64, cy: f64) -> (f64, f64, f64, f64) {
@@ -655,7 +680,7 @@ fn seam(upper: &RgbImage, lower: &RgbImage, lap: u32, look: &Seam) -> RgbImage {
 }
 
 pub fn framed(edit: &Edit, head: &Edit) -> Edit {
-    Edit { format: head.format.clone(), size: head.size.clone(), join: None, ..edit.clone() }
+    Edit { format: head.format.clone(), size: head.size.clone(), join: None, trim: None, ..edit.clone() }
 }
 
 pub fn laps_of(hs: &[u32], seams: &[Seam]) -> Vec<u32> {

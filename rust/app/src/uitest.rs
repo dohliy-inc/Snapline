@@ -64,6 +64,8 @@ pub enum Step {
     Wait(&'static str, Box<dyn Fn(&App) -> bool>),
 }
 
+static CROP: std::sync::Mutex<Option<((u32, u32), f64)>> = std::sync::Mutex::new(None);
+
 fn expect(ok: bool, what: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(what.to_string()) }
 }
@@ -164,6 +166,21 @@ pub fn steps() -> Vec<Step> {
                 e.center = [0.5, 0.5];
             });
             Ok(())
+        }), 8),
+        Do("crop by edge", Box::new(|a| {
+            let size = |a: &App| a.feed.geo.as_ref().map(|g| g.plan.base).unwrap_or((0, 0));
+            let (w, h) = size(a);
+            let scale = a.feed.geo.as_ref().map(|g| g.plan.scale).unwrap_or(0.0);
+            *CROP.lock().unwrap() = Some(((w, h * 3 / 4), scale));
+            drag(a, (0.5, 1.0), (0.5, 0.75))?;
+            let e = edit_of(a);
+            expect(e.format == "square" && e.trim.is_some_and(|t| (t[3] - 0.75).abs() < 0.01), &format!("bottom edge drag gave {} {:?}", e.format, e.trim))
+        }), 8),
+        Do("cropped frame shows", Box::new(|a| {
+            let (base, scale) = a.feed.geo.as_ref().map(|g| (g.plan.base, g.plan.scale)).unwrap_or(((0, 0), 0.0));
+            let ((w, h), was) = CROP.lock().unwrap().take().unwrap_or(((1, 1), 1.0));
+            a.feed.set_frame("square");
+            expect(base.0 == w && base.1.abs_diff(h) <= 2 && scale == was, &format!("editor shows {base:?} text {scale}, want {w}x{h} text {was}"))
         }), 8),
         Do("text burst", Box::new(|a| {
             a.feed.toggle_tool("text");

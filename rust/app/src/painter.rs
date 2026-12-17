@@ -131,7 +131,7 @@ impl Painter {
         let iy = (area.top() * k + (area.height() * k - dh as f32) / 2.0).floor() / k;
         let img_rect = Rect::from_min_size(Pos2::new(ix, iy), vec2(dw as f32 / k, dh as f32 / k));
         let edit_key = serde_json::to_string(&(&edit.format, edit.zoom, edit.center, &edit.size, &edit.join, &edit.overlays,
-                                               edit.mirror, edit.tilt, &edit.blurs)).unwrap_or_default();
+                                               edit.mirror, edit.tilt, &edit.blurs, &edit.trim)).unwrap_or_default();
         let fkey = key_of((std::sync::Arc::as_ptr(bg) as usize, edit_key, dw, dh, laps, (ix * 4.0) as i64, (iy * 4.0) as i64));
         if self.frame.as_ref().map(|f| f.0) != Some(fkey) {
             let mut frame = if p.size == p.base {
